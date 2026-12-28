@@ -12,15 +12,15 @@ const amenities = [
   [DoorClosed, 'Independent Rooms', 'Full privacy and freedom'],
   [Wifi, 'High-Speed Wi-Fi', 'Work-from-PG friendly'],
   [Droplets, 'RO Drinking Water', 'Clean water on tap'],
-  [Zap, 'Power Backup', 'Stay on during cuts'],
+  [Zap, 'Common Study Room', 'With emergency power backup'],
   [Cctv, 'CCTV & Secure Entry', 'Monitored premises'],
   [Sparkles, 'Daily Housekeeping', 'Clean rooms and common areas'],
   [WashingMachine, 'Laundry Access', 'Washing machine available'],
-  [Bath, 'Geyser & Attached Washrooms', 'Hot water when you need it'],
+  [Bath, 'Attached Washrooms', 'With your room'],
   [Bike, 'Two-Wheeler Parking', 'Park on the premises'],
   [Gauge, 'Sub-Metered Electricity', 'Transparent per-unit billing'],
 ]
-const features = ['Attached washroom', 'Balcony / ventilation', 'Study / work table', 'Personal almirah']
+const features = ['Attached washroom', 'Balcony / ventilation', 'Personal almirah']
 
 const digits = (phone) => phone.replace(/\D/g, '')
 const wa = (phone, text) => `https://wa.me/${digits(phone)}?text=${encodeURIComponent(text)}`
@@ -146,7 +146,7 @@ export default function LandingPage({ site, theme, onAdmin }) {
         </section>
 
         <section id="rooms" className="mx-auto max-w-5xl px-4 py-16">
-          <Heading title="Rooms & Pricing" sub={`Independent rooms. ${details.rentNote}`} />
+          <Heading title="Rooms & Pricing" sub={`Independent rooms with a common study room. Food is not provided. ${details.rentNote}`} />
           <div className="grid gap-6 md:grid-cols-2">
             {availability.map((a) => (
               <article key={a.type} className="card flex flex-col">

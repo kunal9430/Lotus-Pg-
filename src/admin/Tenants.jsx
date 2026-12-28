@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { UserPlus, Pencil, LogOut } from 'lucide-react'
-import { activeIn, uid, today, rupees } from '../utils/storage'
+import { activeIn, balanceOf, uid, today, rupees } from '../utils/storage'
 import { Modal, Field, Badge } from '../components/ui'
 
 // Every free bed, plus the bed currently held by the resident being edited.
@@ -25,6 +25,8 @@ function TenantForm({ state, tenant, onSave, onClose }) {
         e.preventDefault()
         const { slot, ...rest } = form
         const [roomId, bed] = slot.split('|')
+        const sameName = state.tenants.some((t) => t.id !== tenant?.id && t.status === 'Active' && t.name.trim().toLowerCase() === rest.name.trim().toLowerCase())
+        if (sameName && !window.confirm(`Another resident is already named ${rest.name.trim()}. Billing will tell them apart by room, bed and mobile. Save anyway?`)) return
         onSave({ ...rest, roomId, bed: Number(bed), rent: Number(form.rent), deposit: Number(form.deposit) })
       }}>
         <div className="sm:col-span-2">
@@ -52,8 +54,8 @@ function TenantForm({ state, tenant, onSave, onClose }) {
 function CheckOutForm({ state, tenant, onSave, onClose }) {
   const [date, setDate] = useState(today())
   const [notes, setNotes] = useState('')
-  const rentDue = state.rent.filter((r) => r.tenantId === tenant.id).reduce((s, r) => s + Math.max(0, r.amount - r.paid), 0)
-  const powerDue = state.bills.flatMap((b) => b.shares).filter((x) => x.tenantId === tenant.id && x.status !== 'Paid').reduce((s, x) => s + x.amount, 0)
+  const rentDue = state.rent.filter((r) => r.tenantId === tenant.id).reduce((s, r) => s + balanceOf(r), 0)
+  const powerDue = state.bills.flatMap((b) => b.shares).filter((x) => x.tenantId === tenant.id).reduce((s, x) => s + balanceOf(x), 0)
   return (
     <Modal title={`Check out ${tenant.name}`} onClose={onClose}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSave({ ...tenant, status: 'Checked-Out', checkOut: date, notes }) }}>

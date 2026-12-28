@@ -1,13 +1,13 @@
-import { ledger, summarise, thisMonth, rupees } from '../utils/storage'
+import { ledger, paidOf, balanceOf, summarise, thisMonth, rupees } from '../utils/storage'
 
 export default function Overview({ state }) {
   const [two, three] = summarise(state)
   const capacity = state.rooms.reduce((s, r) => s + r.type, 0)
   const vacant = two.vacant + three.vacant
   const rows = ledger(state, thisMonth())
-  const collected = rows.reduce((s, { entry }) => s + entry.paid, 0)
-  const pending = rows.reduce((s, { entry }) => s + Math.max(0, entry.amount - entry.paid), 0)
-  const power = state.bills.flatMap((b) => b.shares).filter((x) => x.status !== 'Paid').reduce((s, x) => s + x.amount, 0)
+  const collected = rows.reduce((s, { entry }) => s + paidOf(entry), 0)
+  const pending = rows.reduce((s, { entry }) => s + balanceOf(entry), 0)
+  const power = state.bills.flatMap((b) => b.shares).reduce((s, x) => s + balanceOf(x), 0)
   const cards = [
     ['Total rooms', state.rooms.length, `${two.rooms} two-seater · ${three.rooms} three-seater`],
     ['Bed capacity', capacity, `${capacity - vacant} occupied · ${vacant} vacant`],

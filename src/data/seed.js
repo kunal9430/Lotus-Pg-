@@ -28,8 +28,8 @@ export function createSeed() {
 
   const month = thisMonth()
   const rent = tenants.slice(0, 4).map((t, i) => ({
-    id: uid(), tenantId: t.id, month, amount: t.rent, paid: i === 3 ? 3000 : t.rent,
-    mode: ['UPI', 'Cash', 'Bank Transfer', 'UPI'][i], date: today(), status: i === 3 ? 'Partial' : 'Paid',
+    id: uid(), tenantId: t.id, month, amount: t.rent,
+    payments: [{ id: uid(), amount: i === 3 ? 3000 : t.rent, mode: ['UPI', 'Cash', 'Bank Transfer', 'UPI'][i], date: today() }],
   }))
 
   const bills = ['room-101', 'room-202'].map((roomId) => {
@@ -40,13 +40,16 @@ export function createSeed() {
     const amounts = splitAmount(total, occupants.length)
     return {
       id: uid(), roomId, month, prev, curr: room.meter, rate: 9, total,
-      shares: occupants.map((t, i) => ({ tenantId: t.id, amount: amounts[i], status: i === 0 ? 'Paid' : 'Pending' })),
+      shares: occupants.map((t, i) => ({
+        tenantId: t.id, amount: amounts[i],
+        payments: i === 0 ? [{ id: uid(), amount: amounts[i], mode: 'UPI', date: today() }] : [],
+      })),
     }
   })
 
   const gallery = [
     ['exterior', 'Building exterior', 'Exterior'], ['room-2', '2-seater room', 'Rooms'],
-    ['room-3', '3-seater room', 'Rooms'], ['wifi', 'Study corner with Wi-Fi', 'Amenities'],
+    ['room-3', '3-seater room', 'Rooms'], ['wifi', 'Common study room', 'Amenities'],
     ['laundry', 'Laundry area', 'Amenities'],
   ].map(([file, title, category]) => ({ id: file, url: `./gallery/${file}.svg`, title, category }))
 

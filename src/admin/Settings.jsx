@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Download, Upload, Trash2, Globe } from 'lucide-react'
-import { uid, today, downloadJson, publicSnapshot, isValidBackup } from '../utils/storage'
+import { uid, today, downloadJson, publicSnapshot, isValidBackup, upgrade } from '../utils/storage'
 import { usesEnvHash, verifyPassword, savePassword, isStrong } from '../utils/crypto'
 import { Field } from '../components/ui'
 
@@ -60,7 +60,7 @@ export default function Settings({ state, setState }) {
       const data = JSON.parse(await file.text())
       if (!isValidBackup(data)) throw new Error('invalid')
       if (!window.confirm('Replace ALL records on this device with this backup?')) return
-      setState(data)
+      setState(upgrade(data))
       setDetails(data.details)
       window.alert('Backup imported.')
     } catch {

@@ -1,31 +1,31 @@
 import { useState } from 'react'
 import { Plus, Pencil, Trash2, BedSingle } from 'lucide-react'
-import { activeIn, uid, rupees } from '../utils/storage'
+import { activeIn, rupees } from '../utils/storage'
 import { Modal, Field } from '../components/ui'
+import { run, saveRoom, deleteRoom } from '../data/db'
 
 const blank = { number: '', floor: 'Ground', type: 2, rent: '', meter: '' }
 
-export default function Rooms({ state, setState }) {
+export default function Rooms({ state }) {
   const [form, setForm] = useState(null)
   const [error, setError] = useState('')
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
   const open = (room) => { setError(''); setForm(room) }
 
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault()
-    const room = { ...form, number: form.number.trim(), type: Number(form.type), rent: Number(form.rent), meter: Number(form.meter), id: form.id || uid() }
+    const room = { ...form, number: form.number.trim(), type: Number(form.type), rent: Number(form.rent), meter: Number(form.meter) }
     if (!room.number) return setError('Enter a room number or name.')
     if (state.rooms.some((r) => r.id !== room.id && r.number.toLowerCase() === room.number.toLowerCase())) return setError('That room number already exists.')
     if (activeIn(state, room.id).some((t) => t.bed > room.type)) return setError('A resident occupies bed 3. Check them out first.')
-    setState((s) => ({ ...s, rooms: form.id ? s.rooms.map((r) => (r.id === room.id ? room : r)) : [...s.rooms, room] }))
-    setForm(null)
+    if (await run(saveRoom(room))) setForm(null)
   }
 
   const remove = (room) => {
     const count = activeIn(state, room.id).length
     if (count) return window.alert(`Room ${room.number} has ${count} active resident(s). Check them out before removing it.`)
     if (window.confirm(`Remove room ${room.number}? Its electricity bills will be deleted too.`)) {
-      setState((s) => ({ ...s, rooms: s.rooms.filter((r) => r.id !== room.id), bills: s.bills.filter((b) => b.roomId !== room.id) }))
+      run(deleteRoom(room.id, state.bills))
     }
   }
 

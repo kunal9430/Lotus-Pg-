@@ -1,62 +1,46 @@
 import { useState } from 'react'
-import { ArrowLeft, Check, Circle, Lock } from 'lucide-react'
-import { ADMIN_EMAIL, needsSetup, savePassword, verifyPassword, passwordChecks, isStrong } from '../utils/crypto'
+import { sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth'
+import { ArrowLeft, Lock } from 'lucide-react'
+import { auth, configured, ADMIN_EMAIL } from '../firebase'
 import { Brand, Field } from './ui'
 
 export default function AdminLogin({ onSuccess, onBack }) {
-  const [setup] = useState(needsSetup)
+  const [email, setEmail] = useState(ADMIN_EMAIL)
   const [value, setValue] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
   const submit = async (e) => {
     e.preventDefault()
-    setError('')
-    if (setup && !isStrong(value)) return setError('Please meet all the strength rules.')
-    if (setup && value !== confirm) return setError('The two entries do not match.')
+    setMessage('')
     setBusy(true)
     try {
-      if (setup) await savePassword(value)
-      else if (!(await verifyPassword(value))) {
-        await new Promise((r) => setTimeout(r, 800))
-        setBusy(false)
-        return setError('Incorrect password.')
+      const { user } = await signInWithEmailAndPassword(auth, email.trim(), value)
+      if (user.email !== ADMIN_EMAIL) {
+        await signOut(auth)
+        throw new Error('This account is not the admin.')
       }
       onSuccess()
     } catch (err) {
       setBusy(false)
-      setError(err.message)
+      setMessage(err.code === 'auth/invalid-credential' ? 'Incorrect email or password.' : err.message)
     }
   }
+  const reset = () => sendPasswordResetEmail(auth, ADMIN_EMAIL)
+    .then(() => setMessage(`Reset email sent to ${ADMIN_EMAIL}. Check spam too.`))
+    .catch((err) => setMessage(err.message))
 
   return (
     <main className="grid min-h-screen place-items-center p-4">
       <form onSubmit={submit} className="card w-full max-w-sm space-y-4">
         <Brand />
-        <h1 className="flex items-center gap-2 text-xl font-bold"><Lock size={20} />{setup ? 'Create Admin Password' : 'Admin Login'}</h1>
-        {setup && <p className="text-sm text-slate-500">First-time setup on this browser. The password protects the records stored here.</p>}
-        <Field label="Owner email"><input className="input" type="email" value={ADMIN_EMAIL} readOnly autoComplete="username" /></Field>
-        <Field label={setup ? 'New password' : 'Password'}>
-          <input className="input" type="password" required autoFocus value={value} onChange={(e) => setValue(e.target.value)}
-            autoComplete={setup ? 'new-password' : 'current-password'} />
-        </Field>
-        {setup && (
-          <>
-            <Field label="Confirm password">
-              <input className="input" type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
-            </Field>
-            <ul className="space-y-1 text-xs">
-              {passwordChecks(value).map(([label, ok]) => (
-                <li key={label} className={`flex items-center gap-2 ${ok ? 'text-emerald-600' : 'text-slate-500'}`}>
-                  {ok ? <Check size={14} /> : <Circle size={14} />}{label}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        {error && <p role="alert" className="text-sm font-medium text-red-600">{error}</p>}
-        <button className="btn-primary w-full" disabled={busy}>{setup ? 'Create and continue' : 'Sign in'}</button>
+        <h1 className="flex items-center gap-2 text-xl font-bold"><Lock size={20} />Admin Login</h1>
+        {!configured && <p role="alert" className="text-sm text-amber-600">Firebase is not set up yet. Add the VITE_FIREBASE_* secrets and redeploy (see README).</p>}
+        <Field label="Email"><input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></Field>
+        <Field label="Password"><input className="input" type="password" required autoFocus value={value} onChange={(e) => setValue(e.target.value)} autoComplete="current-password" /></Field>
+        {message && <p role="alert" className="text-sm font-medium">{message}</p>}
+        <button className="btn-primary w-full" disabled={busy || !configured}>Sign in</button>
+        <button type="button" className="btn-outline w-full" disabled={!configured} onClick={reset}>Send Password Reset Email</button>
         <button type="button" className="btn-outline w-full" onClick={onBack}><ArrowLeft size={16} />Back to website</button>
       </form>
     </main>

@@ -1,69 +1,76 @@
 # Lotus PG by Pradeep Chaudhary
 
-Website and admin dashboard for Lotus PG, Sector 62, Noida. React (Vite), Tailwind CSS, Lucide icons. Runs entirely on GitHub Pages.
+React (Vite) + Tailwind CSS website and admin dashboard on GitHub Pages, with Firebase Authentication and Cloud Firestore. Records sync live across devices.
 
-## Read this first
+## Setup (once)
 
-- **Data stays in one browser.** Residents, bills and edits are saved in `localStorage` on the device you use. Another phone or laptop will not see them unless you import a backup.
-- **Visitors need `site.json`.** Until you publish it (below), visitors see the sample vacancies and rents.
-- **The admin login is not server security.** All code on GitHub Pages is public, and anyone with access to your unlocked browser can read the stored records through developer tools. The password keeps casual users out; records are not encrypted. Use your own device with a screen lock.
-- **A new visitor can create a password on their own browser.** They only get their own copy of sample data, never your records.
+Do the steps in this order.
 
-## 1. Push to GitHub
+### 1. Create the Firebase project
+1. Go to <https://console.firebase.google.com>, sign in with a Google account, click **Create a project**, and name it (for example `lotus-pg`). Google Analytics is not needed. Stay on the free **Spark** plan.
+2. **Build -> Authentication -> Get started -> Sign-in method -> Email/Password**: enable it and save.
+3. **Build -> Firestore Database -> Create database**: choose **Standard edition**, location **asia-south1 (Mumbai)**, and **production mode**.
 
-Create an empty repository on github.com, then in this folder:
+### 2. Create the only admin user
+1. **Authentication -> Users -> Add user**: email `pradeepayush1974@gmail.com`, with a new strong password (10+ characters). This password is separate from the Gmail password.
+2. **Authentication -> Settings -> User actions**: untick **Enable create (sign-up)** and save. This stops strangers creating accounts.
 
-```bash
-git init
-git add .
-git commit -m "Lotus PG website"
-git branch -M main
-git remote add origin https://github.com/<username>/<repo-name>.git
-git push -u origin main
+### 3. Paste the security rules
+**Firestore Database -> Rules**: replace everything with the block below and click **Publish**.
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == 'pradeepayush1974@gmail.com';
+    }
+    // Public website: read only
+    match /rooms/{id}       { allow read: if true; allow write: if isAdmin(); }
+    match /gallery/{id}     { allow read: if true; allow write: if isAdmin(); }
+    match /pgSettings/{id}  { allow read: if true; allow write: if isAdmin(); }
+    // Private records: admin only
+    match /tenants/{id}          { allow read, write: if isAdmin(); }
+    match /rentLedger/{id}       { allow read, write: if isAdmin(); }
+    match /electricityBills/{id} { allow read, write: if isAdmin(); }
+  }
+}
 ```
 
-Use git (or GitHub Desktop). Dragging files into the GitHub web page can silently skip the hidden `.github` folder.
+### 4. Get the web app keys
+**Project settings (gear icon) -> General -> Your apps -> Web (`</>`)**. Register the app (no Firebase Hosting). You will see a `firebaseConfig` block.
 
-## 2. Enable Pages
+### 5. Add the keys to GitHub
+Repository **Settings -> Secrets and variables -> Actions -> New repository secret**. Add six secrets. Paste each value **without quotes or commas**.
 
-Repository **Settings → Pages → Build and deployment → Source: GitHub Actions**. Then open the **Actions** tab and run **Deploy to GitHub Pages** (or push again). Your site: `https://<username>.github.io/<repo-name>/`
+| Secret name | firebaseConfig field |
+|---|---|
+| `VITE_FIREBASE_API_KEY` | apiKey |
+| `VITE_FIREBASE_AUTH_DOMAIN` | authDomain |
+| `VITE_FIREBASE_PROJECT_ID` | projectId |
+| `VITE_FIREBASE_STORAGE_BUCKET` | storageBucket |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | messagingSenderId |
+| `VITE_FIREBASE_APP_ID` | appId |
 
-## 3. Set the admin password
+A Firebase web API key is visible in any website that uses it. Your data is protected by the login and the rules above.
 
-**Default:** open the site, click **Admin Login**, and create a password (10+ characters, mixed case, number, symbol). Only a salted SHA-256 hash is stored.
+### 6. Deploy
+**Settings -> Pages -> Source: GitHub Actions**. Push to `main`, or **Actions -> Deploy to GitHub Pages -> Run workflow**. Secrets only take effect after a new run.
 
-**Optional GitHub secret** (same password on every device):
+### 7. First login
+Open the site, click **Admin Login**, sign in, then click **Initialize Default Rooms & Gallery**. Set your real rents (Rooms) and deposits (Settings).
 
-1. Run `npm run hash-password` and type a long, unique password.
-2. In **Settings → Secrets and variables → Actions**, add `VITE_ADMIN_PASS_HASH` with the printed `salt:hash` value.
-3. Run the deploy workflow again.
-
-The hash is built into the public JavaScript, so a weak password can be guessed offline. A bare 64-character SHA-256 hash also works but is weaker.
-
-**Forgot the password (default mode):** in the browser console on your site run `localStorage.removeItem('lotus-admin-auth')`, reload, and create a new one. Your records are kept.
-
-## 4. Publish changes to visitors
-
-Admin → **Settings → Download site.json**, put it at `public/data/site.json` in the repository, and commit. Repeat whenever vacancies, rents, photos or notices change.
-
-## 5. Add the Android app
-
-Copy your APK to `public/downloads/lotus-pg-app.apk`, commit and push. The download button and QR code appear automatically. This project does **not** include an app; it has to be built separately. An app with the listed features would also need a backend, because it cannot read the browser's stored data.
-
-## 6. Before going live
-
-- Check the sample rents and deposits (Admin → Rooms and Settings).
-- Admin → Settings → **Remove sample residents**.
-- Replace the sample illustrations with real photos: put files in `public/gallery/`, then add them as `./gallery/name.jpg`.
-- Confirm every listed amenity and room feature is true (`src/components/LandingPage.jsx`).
-- Residents' Aadhaar and ID numbers are sensitive. Consider recording only the last 4 digits.
+## Good to know
+- **Moving old records:** on the device with the old version, use **Settings -> Export Data Backup** before upgrading, then **Import Backup** after logging in. Import replaces all online records.
+- **Backups** contain phone and ID numbers. Keep them private and never upload them to GitHub.
+- **Forgot password:** use **Send Password Reset Email** on the login screen.
+- **Shared computers:** the login is remembered, so click **Log out**.
+- **Android app:** put `lotus-pg-app.apk` in `public/downloads/`, or set another APK URL in Settings. No app is included.
 
 ## Local development
-
-Needs Node.js 22.
+Needs Node.js 22. Copy `.env.example` to `.env`, fill in the six values, then:
 
 ```bash
 npm install
 npm run dev
-npm run build && npm run preview
 ```

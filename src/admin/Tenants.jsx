@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { UserPlus, Pencil, LogOut } from 'lucide-react'
-import { activeIn, balanceOf, uid, today, rupees } from '../utils/storage'
+import { activeIn, balanceOf, today, rupees } from '../utils/storage'
 import { Modal, Field, Badge } from '../components/ui'
+import { run, saveTenant } from '../data/db'
 
 // Every free bed, plus the bed currently held by the resident being edited.
 const bedOptions = (state, tenant) => state.rooms.flatMap((room) => {
@@ -12,7 +13,7 @@ const bedOptions = (state, tenant) => state.rooms.flatMap((room) => {
 })
 
 function TenantForm({ state, tenant, onSave, onClose }) {
-  const beds = bedOptions(state, tenant)
+  const [beds] = useState(() => bedOptions(state, tenant))
   const [form, setForm] = useState(tenant
     ? { ...tenant, slot: `${tenant.roomId}|${tenant.bed}` }
     : { slot: beds[0].value, name: '', mobile: '', emergency: '', idType: 'Aadhaar', idNumber: '', org: '', checkIn: today(), deposit: '', rent: beds[0].rent })
@@ -71,19 +72,14 @@ function CheckOutForm({ state, tenant, onSave, onClose }) {
   )
 }
 
-export default function Tenants({ state, setState }) {
+export default function Tenants({ state }) {
   const [tab, setTab] = useState('Active')
   const [modal, setModal] = useState(null) // { kind: 'form' | 'out', tenant }
   const list = state.tenants.filter((t) => t.status === tab)
   const full = bedOptions(state).length === 0
-  const save = (tenant) => {
-    setState((s) => ({
-      ...s,
-      tenants: tenant.id
-        ? s.tenants.map((t) => (t.id === tenant.id ? tenant : t))
-        : [...s.tenants, { ...tenant, id: uid(), status: 'Active', checkOut: '', notes: '' }],
-    }))
-    setModal(null)
+  const save = async (tenant) => {
+    const record = tenant.id ? tenant : { ...tenant, status: 'Active', checkOut: '', notes: '' }
+    if (await run(saveTenant(record))) setModal(null)
   }
   const roomNo = (id) => state.rooms.find((r) => r.id === id)?.number ?? 'removed'
 

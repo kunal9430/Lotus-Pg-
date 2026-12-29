@@ -6,14 +6,16 @@ import Rooms from './Rooms'
 import Tenants from './Tenants'
 import Billing from './Billing'
 import SettingsPanel from './Settings'
+import { run, initialiseDefaults } from '../data/db'
 
 const tabs = [
   ['Overview', LayoutDashboard, Overview], ['Rooms', BedDouble, Rooms], ['Tenants', Users, Tenants],
   ['Billing', ReceiptIndianRupee, Billing], ['Settings', Settings, SettingsPanel],
 ]
 
-export default function AdminDashboard({ state, setState, theme, saveFailed, onView, onLogout }) {
+export default function AdminDashboard({ state, ready, error, theme, onView, onLogout }) {
   const [tab, setTab] = useState('Overview')
+  const [busy, setBusy] = useState(false)
   const Panel = tabs.find(([name]) => name === tab)[2]
   return (
     <div className="min-h-screen md:flex">
@@ -31,9 +33,15 @@ export default function AdminDashboard({ state, setState, theme, saveFailed, onV
         </nav>
       </aside>
       <main className="min-w-0 flex-1 space-y-5 p-4 md:p-8">
-        {saveFailed && <p role="alert" className="card !border-red-400 text-red-600">Changes could not be saved: browser storage is full or blocked. Export a backup now.</p>}
+        {error && <p role="alert" className="card !border-red-400 text-red-600">Cannot reach the database. {error}</p>}
         <h1 className="text-2xl font-extrabold">{tab}</h1>
-        <Panel state={state} setState={setState} />
+        {ready && state.rooms.length === 0 && (
+          <div className="card space-y-3">
+            <p>The database has no rooms yet. Add sample rooms and gallery pictures, then edit them to match your PG.</p>
+            <button className="btn-accent" disabled={busy} onClick={async () => { setBusy(true); await run(initialiseDefaults()); setBusy(false) }}>Initialize Default Rooms & Gallery</button>
+          </div>
+        )}
+        {ready ? <Panel state={state} /> : !error && <p className="text-slate-500">Loading records…</p>}
       </main>
     </div>
   )

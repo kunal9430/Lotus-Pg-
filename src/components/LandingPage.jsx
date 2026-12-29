@@ -4,7 +4,7 @@ import {
   Phone, Download, Lock, Menu, MessageCircle, BedDouble, MapPin, Mail, Wifi, Droplets, Zap, Cctv,
   Sparkles, WashingMachine, Bath, Bike, Gauge, DoorClosed, Check, Megaphone, ExternalLink,
 } from 'lucide-react'
-import { APK_PATH, rupees } from '../utils/storage'
+import { rupees, summarise } from '../utils/storage'
 import { Brand, ThemeToggle, Modal, Field, Badge } from './ui'
 
 const links = [['Rooms & Pricing', 'rooms'], ['Amenities', 'amenities'], ['Photo Gallery', 'gallery'], ['Location', 'location'], ['Download App', 'app']]
@@ -56,11 +56,11 @@ function VisitModal({ phone, initialType, onClose }) {
   )
 }
 
-function AppModal({ available, qr, onClose }) {
+function AppModal({ available, url, qr, onClose }) {
   return (
     <Modal title="Lotus PG Android App" onClose={onClose}>
       {available ? (
-        <a className="btn-accent w-full" href={APK_PATH} download><Download size={16} />Download Android APK</a>
+        <a className="btn-accent w-full" href={url} download><Download size={16} />Download Android APK</a>
       ) : <p className="rounded-lg bg-amber-100 p-3 text-sm text-amber-900">The app is coming soon. Please check back.</p>}
       <h4 className="mt-4 font-semibold">Install steps</h4>
       <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
@@ -75,8 +75,10 @@ function AppModal({ available, qr, onClose }) {
   )
 }
 
-export default function LandingPage({ site, theme, onAdmin }) {
-  const { details, availability, gallery } = site
+export default function LandingPage({ state, ready, theme, onAdmin }) {
+  const { details, gallery } = state
+  const availability = summarise(state)
+  const known = ready && state.rooms.length > 0
   const [menu, setMenu] = useState(false)
   const [visit, setVisit] = useState(null)
   const [appOpen, setAppOpen] = useState(false)
@@ -88,11 +90,16 @@ export default function LandingPage({ site, theme, onAdmin }) {
   const tel = `tel:+${digits(details.phone)}`
 
   useEffect(() => {
-    fetch(APK_PATH, { method: 'HEAD' })
-      .then((r) => setApk(r.ok && !(r.headers.get('content-type') || '').includes('text/html')))
-      .catch(() => {})
-    QRCode.toDataURL(new URL(APK_PATH, window.location.href).href, { margin: 1, width: 320 }).then(setQr).catch(() => {})
-  }, [])
+    const url = new URL(details.apkUrl, window.location.href)
+    const sameSite = url.origin === window.location.origin
+    setApk(!sameSite)
+    if (sameSite) {
+      fetch(url, { method: 'HEAD' })
+        .then((r) => setApk(r.ok && !(r.headers.get('content-type') || '').includes('text/html')))
+        .catch(() => {})
+    }
+    QRCode.toDataURL(url.href, { margin: 1, width: 320 }).then(setQr).catch(() => {})
+  }, [details.apkUrl])
 
   const scrollTo = (id) => { setMenu(false); document.getElementById(id)?.scrollIntoView() }
   const nav = links.map(([label, id]) => (
@@ -133,8 +140,8 @@ export default function LandingPage({ site, theme, onAdmin }) {
         <section className="bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-700 px-4 py-16 text-white sm:py-24">
           <div className="mx-auto max-w-4xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-sm font-semibold">
-              <span className={`h-2.5 w-2.5 rounded-full ${vacant ? 'bg-lime-400' : 'bg-amber-400'}`} />
-              {vacant ? `${vacant} ${vacant === 1 ? 'Bed' : 'Beds'} Available Now` : 'Fully occupied. Ask about the waiting list'}
+              <span className={`h-2.5 w-2.5 rounded-full ${known && vacant ? 'bg-lime-400' : 'bg-amber-400'}`} />
+              {!known ? 'Call us for current availability' : vacant ? `${vacant} ${vacant === 1 ? 'Bed' : 'Beds'} Available Now` : 'Fully occupied. Ask about the waiting list'}
             </span>
             <h1 className="mt-5 text-3xl font-extrabold leading-tight sm:text-5xl">{details.headline}</h1>
             <p className="mx-auto mt-4 max-w-2xl text-emerald-100">For students and IT / corporate professionals. Close to IT parks, corporate offices, and the Noida Electronic City and Sector 62 Metro stations.</p>
@@ -152,7 +159,7 @@ export default function LandingPage({ site, theme, onAdmin }) {
               <article key={a.type} className="card flex flex-col">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xl font-bold">{a.type}-Seater Independent Room</h3>
-                  <Badge tone={a.vacant ? 'green' : 'red'}>{a.vacant ? `${a.vacant} vacant` : 'Full'}</Badge>
+                  {known && <Badge tone={a.vacant ? 'green' : 'red'}>{a.vacant ? `${a.vacant} vacant` : 'Full'}</Badge>}
                 </div>
                 <p className="mt-3 text-3xl font-extrabold text-emerald-700 dark:text-emerald-400">
                   {a.rent ? <><span className="text-sm font-medium text-slate-500">from </span>{rupees(a.rent)}<span className="text-sm font-medium text-slate-500"> / bed / month</span></> : 'Ask for rent'}
@@ -237,7 +244,7 @@ export default function LandingPage({ site, theme, onAdmin }) {
       </footer>
 
       {visit && <VisitModal phone={details.phone} initialType={visit} onClose={() => setVisit(null)} />}
-      {appOpen && <AppModal available={apk} qr={qr} onClose={() => setAppOpen(false)} />}
+      {appOpen && <AppModal url={details.apkUrl} available={apk} qr={qr} onClose={() => setAppOpen(false)} />}
       {photo && <Modal title={photo.title} onClose={() => setPhoto(null)}><img src={photo.url} alt={photo.title} className="w-full rounded-lg" /></Modal>}
     </>
   )

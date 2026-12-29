@@ -1,9 +1,3 @@
-import { createSeed } from '../data/seed'
-
-const DATA_KEY = 'lotus-data'
-export const OWNER_KEY = 'lotus-owner'
-export const APK_PATH = './downloads/lotus-pg-app.apk'
-
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
 // Local calendar date (toISOString would give yesterday before 05:30 in India).
@@ -47,7 +41,7 @@ export function upgrade(data) {
 }
 
 export const activeIn = (state, roomId) => state.tenants.filter((t) => t.status === 'Active' && t.roomId === roomId)
-export const vacantIn = (state, room) => Math.max(0, room.type - activeIn(state, room.id).length)
+export const vacantIn = (state, room) => Math.max(0, room.type - room.occupiedBeds)
 
 export function summarise(state) {
   return [2, 3].map((type) => {
@@ -73,35 +67,10 @@ export function ledger(state, month) {
     .filter(Boolean)
 }
 
-// Only what is safe to publish: no resident names, phones, IDs or ledgers.
-export const publicSnapshot = (state) => ({
-  publishedAt: today(),
-  details: state.details,
-  availability: summarise(state),
-  gallery: state.gallery,
-})
-
 export function isValidBackup(data) {
   return Boolean(data && data.version === 1 && data.details &&
     ['rooms', 'tenants', 'rent', 'bills', 'gallery'].every((k) => Array.isArray(data[k])) &&
     data.bills.every((b) => Array.isArray(b.shares)))
-}
-
-export function loadState() {
-  try {
-    const data = JSON.parse(localStorage.getItem(DATA_KEY))
-    if (isValidBackup(data)) return upgrade(data)
-  } catch { /* fall through to sample data */ }
-  return createSeed()
-}
-
-export function saveState(state) {
-  try {
-    localStorage.setItem(DATA_KEY, JSON.stringify(state))
-    return true
-  } catch {
-    return false
-  }
 }
 
 export function downloadJson(filename, data) {

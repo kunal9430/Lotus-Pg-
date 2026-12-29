@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { activeIn, ledger, splitAmount, thisMonth, today, uid, rupees, paidOf, balanceOf, statusOf, residentLabel } from '../utils/storage'
 import { Field, Badge } from '../components/ui'
+import { run, changeRent, changeShare, saveBill, deleteBill } from '../data/db'
 
 const MODES = ['UPI', 'Cash', 'Bank Transfer']
 
@@ -15,11 +16,11 @@ function Payments({ item, name, onChange }) {
   const [amount, setAmount] = useState('')
   const [mode, setMode] = useState('UPI')
   const [date, setDate] = useState(today)
-  const add = (e) => {
+  const add = async (e) => {
     e.preventDefault()
     const value = amount === '' ? balance : Number(amount)
-    onChange([...item.payments, { id: uid(), amount: value, mode, date }])
-    setAmount('')
+    const payment = { id: uid(), amount: value, mode, date }
+    if (await onChange((list) => [...list, payment])) setAmount('')
   }
   return (
     <div className="space-y-2 text-sm">
@@ -29,7 +30,7 @@ function Payments({ item, name, onChange }) {
         <div key={p.id ?? i} className="flex items-center justify-between gap-2 rounded-lg bg-slate-100 px-3 py-1.5 dark:bg-slate-800">
           <span>{p.date || 'No date'} · {p.mode} · <b>{rupees(p.amount)}</b></span>
           <button type="button" className="cursor-pointer text-red-600" aria-label={`Remove payment of ${rupees(p.amount)} by ${name}`}
-            onClick={() => window.confirm(`Remove this ${rupees(p.amount)} payment?`) && onChange(item.payments.filter((_, n) => n !== i))}>Remove</button>
+            onClick={() => window.confirm(`Remove this ${rupees(p.amount)} payment?`) && onChange((list) => list.filter((x) => x.id !== p.id))}>Remove</button>
         </div>
       ))}
       {balance > 0 && (
@@ -44,12 +45,8 @@ function Payments({ item, name, onChange }) {
   )
 }
 
-function RentTracker({ state, setState, month }) {
+function RentTracker({ state, month }) {
   const rows = ledger(state, month)
-  const update = (entry, patch) => {
-    const next = { ...entry, ...patch, id: entry.id || uid() }
-    setState((s) => ({ ...s, rent: entry.id ? s.rent.map((r) => (r.id === entry.id ? next : r)) : [...s.rent, next] }))
-  }
   if (!rows.length) return <p className="card text-slate-500">No residents for this month.</p>
   return (
     <div className="space-y-3">
@@ -59,26 +56,19 @@ function RentTracker({ state, setState, month }) {
             <p className="font-bold">{residentLabel(state, tenant.id)}</p>
             <StatusBadge item={entry} />
           </div>
-          <div className="max-w-40"><Field label="Rent (₹)"><input className="input" type="number" min="0" value={entry.amount} onChange={(e) => update(entry, { amount: Number(e.target.value) })} /></Field></div>
-          <Payments item={entry} name={residentLabel(state, tenant.id)} onChange={(payments) => update(entry, { payments })} />
+          <div className="max-w-40"><Field label="Rent (₹)"><input key={entry.amount} className="input" type="number" min="0" defaultValue={entry.amount} onBlur={(e) => Number(e.target.value) !== entry.amount && run(changeRent(entry, (x) => ({ ...x, amount: Number(e.target.value) })))} /></Field></div>
+          <Payments item={entry} name={residentLabel(state, tenant.id)} onChange={(update) => run(changeRent(entry, (x) => ({ ...x, payments: update(x.payments) })))} />
         </div>
       ))}
     </div>
   )
 }
 
-function ElectricityTracker({ state, setState, month }) {
+function ElectricityTracker({ state, month }) {
   const [roomId, setRoomId] = useState(state.rooms[0]?.id ?? '')
   const room = state.rooms.find((r) => r.id === roomId)
   const existing = state.bills.find((b) => b.roomId === roomId && b.month === month)
   const bills = state.bills.filter((b) => b.month === month)
-
-  const setPayments = (billId, tenantId, payments) => setState((s) => ({
-    ...s,
-    bills: s.bills.map((b) => b.id !== billId ? b : {
-      ...b, shares: b.shares.map((x) => (x.tenantId !== tenantId ? x : { ...x, payments })),
-    }),
-  }))
 
   if (!room) return <p className="card text-slate-500">Add a room first.</p>
   return (
@@ -89,13 +79,13 @@ function ElectricityTracker({ state, setState, month }) {
             {state.rooms.map((r) => <option key={r.id} value={r.id}>Room {r.number}</option>)}
           </select>
         </Field>
-        <BillForm key={`${roomId}-${month}`} state={state} setState={setState} room={room} month={month} existing={existing} />
+        <BillForm key={`${roomId}-${month}`} state={state} room={room} month={month} existing={existing} />
       </div>
       {bills.map((b) => (
         <div key={b.id} className="card">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-bold">Room {state.rooms.find((r) => r.id === b.roomId)?.number} · {rupees(b.total)}</h3>
-            <button className="btn-danger" onClick={() => window.confirm('Delete this bill and its recorded payments?') && setState((s) => ({ ...s, bills: s.bills.filter((x) => x.id !== b.id) }))}>Delete</button>
+            <button className="btn-danger" onClick={() => window.confirm('Delete this bill and its recorded payments?') && run(deleteBill(b.id))}>Delete</button>
           </div>
           <p className="text-sm text-slate-500">{b.prev} → {b.curr} kWh = {+(b.curr - b.prev).toFixed(1)} units × ₹{b.rate}</p>
           {b.shares.map((x) => (
@@ -104,7 +94,7 @@ function ElectricityTracker({ state, setState, month }) {
                 <span className="font-semibold">{residentLabel(state, x.tenantId)}: {rupees(x.amount)}</span>
                 <StatusBadge item={x} />
               </div>
-              <Payments item={x} name={residentLabel(state, x.tenantId)} onChange={(payments) => setPayments(b.id, x.tenantId, payments)} />
+              <Payments item={x} name={residentLabel(state, x.tenantId)} onChange={(update) => run(changeShare(b, x.tenantId, (share) => ({ ...share, payments: update(share.payments) })))} />
             </div>
           ))}
         </div>
@@ -113,7 +103,7 @@ function ElectricityTracker({ state, setState, month }) {
   )
 }
 
-function BillForm({ state, setState, room, month, existing }) {
+function BillForm({ state, room, month, existing }) {
   const [prev, setPrev] = useState(existing?.prev ?? room.meter)
   const [curr, setCurr] = useState(existing?.curr ?? '')
   const [rate, setRate] = useState(existing?.rate ?? 9)
@@ -126,24 +116,16 @@ function BillForm({ state, setState, room, month, existing }) {
   const amounts = people.map((id, i) => (manual ? Number(manual[id]) || 0 : equal[i]))
   const assigned = amounts.reduce((s, a) => s + a, 0)
 
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault()
     if (units < 0) return setMessage('Current reading cannot be lower than the previous reading.')
     if (!people.length) return setMessage('This room has no active residents to bill.')
     if (assigned !== total) return setMessage(`Shares add up to ${rupees(assigned)} but the bill is ${rupees(total)}.`)
     if (existing && !window.confirm('Replace the saved bill for this room and month?')) return
-    const shares = people.map((tenantId, i) => {
-      const old = existing?.shares.find((x) => x.tenantId === tenantId)
-      return { tenantId, amount: amounts[i], payments: old?.payments ?? [] }
-    })
-    const bill = { id: existing?.id ?? uid(), roomId: room.id, month, prev: Number(prev), curr: Number(curr), rate: Number(rate), total, shares }
+    const shares = people.map((tenantId, i) => ({ tenantId, amount: amounts[i] }))
+    const bill = { id: existing?.id, roomId: room.id, month, prev: Number(prev), curr: Number(curr), rate: Number(rate), total, shares }
     const isLatest = !state.bills.some((b) => b.roomId === room.id && b.month > month)
-    setState((s) => ({
-      ...s,
-      bills: [...s.bills.filter((b) => b.id !== bill.id), bill],
-      rooms: isLatest ? s.rooms.map((r) => (r.id === room.id ? { ...r, meter: bill.curr } : r)) : s.rooms,
-    }))
-    setMessage('Bill saved.')
+    if (await run(saveBill(bill, isLatest))) setMessage('Bill saved.')
   }
 
   const field = (label, value, onChange) => (
@@ -175,7 +157,7 @@ function BillForm({ state, setState, room, month, existing }) {
   )
 }
 
-export default function Billing({ state, setState }) {
+export default function Billing({ state }) {
   const [tab, setTab] = useState('rent')
   const [month, setMonth] = useState(thisMonth)
   return (
@@ -185,7 +167,7 @@ export default function Billing({ state, setState }) {
         <button className={tab === 'power' ? 'btn-primary' : 'btn-outline'} onClick={() => setTab('power')}>Electricity sub-meter</button>
         <div className="sm:ml-auto"><Field label="Month / year"><input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field></div>
       </div>
-      {tab === 'rent' ? <RentTracker state={state} setState={setState} month={month} /> : <ElectricityTracker state={state} setState={setState} month={month} />}
+      {tab === 'rent' ? <RentTracker state={state} month={month} /> : <ElectricityTracker state={state} month={month} />}
     </>
   )
 }
